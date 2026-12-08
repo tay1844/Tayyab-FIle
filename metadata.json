@@ -1,0 +1,6 @@
+{
+  "name": "IP Phone Centralized Document Management & Smart Search System",
+  "description": "Centralized corporate document management, automated data extraction, multi-year analytics, and smart search for IP Phone inventories, warranties, repairs, and compliance records.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

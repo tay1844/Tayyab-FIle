@@ -1,0 +1,261 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && isVerified() && request.auth.uid == userId;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 256
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidYearEntry(data, userId, yearId) {
+      return data.keys().hasAll(['id', 'ownerId', 'year', 'label', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'year', 'label', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == yearId && data.id.matches('^[0-9]{4}$')
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.year is int && data.year >= 1990 && data.year <= 2100
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentFile(data, userId, docId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'fileName', 'folderPath', 'fileType', 'fileSize',
+          'sha256', 'year', 'category', 'processingStatus', 'recordCount',
+          'sheetNames', 'rawTextPreview', 'errorMessage', 'batchId', 'uploadedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'fileName', 'folderPath', 'fileType', 'fileSize',
+          'sha256', 'year', 'category', 'processingStatus', 'recordCount',
+          'sheetNames', 'rawTextPreview', 'errorMessage', 'batchId', 'uploadedAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && data.folderPath is string && data.folderPath.size() <= 512
+        && data.fileType is string && data.fileType in ['xlsx', 'xls', 'csv', 'docx', 'doc', 'pdf']
+        && data.fileSize is int && data.fileSize >= 0
+        && data.sha256 is string && data.sha256.size() >= 1 && data.sha256.size() <= 128
+        && data.year is int && data.year >= 1990 && data.year <= 2100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 64
+        && data.processingStatus is string && data.processingStatus in ['indexed', 'partial', 'error']
+        && data.recordCount is int && data.recordCount >= 0
+        && data.sheetNames is list && data.sheetNames.size() <= 50
+        && (data.sheetNames.size() == 0 || (data.sheetNames[0] is string && data.sheetNames[0].size() <= 128))
+        && data.rawTextPreview is string && data.rawTextPreview.size() <= 8000
+        && data.errorMessage is string && data.errorMessage.size() <= 500
+        && data.batchId is string && isValidId(data.batchId)
+        && data.uploadedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhoneRecord(data, userId, recordId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'documentId', 'documentName', 'folderPath', 'fileType',
+          'year', 'category', 'sheetName', 'rowNumber', 'pageNumber', 'employeeName',
+          'serialNumber', 'ipAddress', 'macAddress', 'phoneNumber', 'assetNumber',
+          'department', 'location', 'modelNumber', 'vendor', 'status',
+          'warrantyStatus', 'warrantyExpiry', 'recordDate', 'isDuplicate',
+          'duplicateReason', 'rawExcerpt', 'searchableText', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'documentId', 'documentName', 'folderPath', 'fileType',
+          'year', 'category', 'sheetName', 'rowNumber', 'pageNumber', 'employeeName',
+          'serialNumber', 'ipAddress', 'macAddress', 'phoneNumber', 'assetNumber',
+          'department', 'location', 'modelNumber', 'vendor', 'status',
+          'warrantyStatus', 'warrantyExpiry', 'recordDate', 'isDuplicate',
+          'duplicateReason', 'rawExcerpt', 'searchableText', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == recordId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.documentId is string && isValidId(data.documentId)
+        && data.documentName is string && data.documentName.size() >= 1 && data.documentName.size() <= 255
+        && data.folderPath is string && data.folderPath.size() <= 512
+        && data.fileType is string && data.fileType.size() >= 1 && data.fileType.size() <= 16
+        && data.year is int && data.year >= 1990 && data.year <= 2100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 64
+        && data.sheetName is string && data.sheetName.size() <= 128
+        && data.rowNumber is int && data.rowNumber >= 0
+        && data.pageNumber is int && data.pageNumber >= 0
+        && data.employeeName is string && data.employeeName.size() <= 160
+        && data.serialNumber is string && data.serialNumber.size() <= 128
+        && data.ipAddress is string && data.ipAddress.size() <= 64
+        && data.macAddress is string && data.macAddress.size() <= 64
+        && data.phoneNumber is string && data.phoneNumber.size() <= 64
+        && data.assetNumber is string && data.assetNumber.size() <= 128
+        && data.department is string && data.department.size() <= 128
+        && data.location is string && data.location.size() <= 160
+        && data.modelNumber is string && data.modelNumber.size() <= 128
+        && data.vendor is string && data.vendor.size() <= 128
+        && data.status is string && data.status in ['Active', 'Faulty', 'Under Repair', 'Warranty Expired', 'Replaced', 'DOA', 'Unspecified']
+        && data.warrantyStatus is string && data.warrantyStatus.size() <= 64
+        && data.warrantyExpiry is string && data.warrantyExpiry.size() <= 64
+        && data.recordDate is string && data.recordDate.size() <= 64
+        && data.isDuplicate is bool
+        && data.duplicateReason is string && data.duplicateReason.size() <= 256
+        && data.rawExcerpt is string && data.rawExcerpt.size() <= 1500
+        && data.searchableText is string && data.searchableText.size() <= 2500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUploadBatch(data, userId, batchId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'batchName', 'year', 'totalFiles', 'processedFiles',
+          'failedFiles', 'recordsExtracted', 'duplicatesFound', 'errorSummary',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'batchName', 'year', 'totalFiles', 'processedFiles',
+          'failedFiles', 'recordsExtracted', 'duplicatesFound', 'errorSummary',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == batchId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.batchName is string && data.batchName.size() >= 1 && data.batchName.size() <= 255
+        && data.year is int && data.year >= 1990 && data.year <= 2100
+        && data.totalFiles is int && data.totalFiles >= 0
+        && data.processedFiles is int && data.processedFiles >= 0
+        && data.failedFiles is int && data.failedFiles >= 0
+        && data.recordsExtracted is int && data.recordsExtracted >= 0
+        && data.duplicatesFound is int && data.duplicatesFound >= 0
+        && data.errorSummary is string && data.errorSummary.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+
+      match /years/{yearId} {
+        allow get: if isOwner(userId) && isValidId(yearId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(yearId)
+          && isValidYearEntry(incoming(), userId, yearId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(yearId)
+          && isValidYearEntry(incoming(), userId, yearId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().year == existing().year
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(yearId);
+      }
+
+      match /documents/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(docId)
+          && isValidDocumentFile(incoming(), userId, docId)
+          && incoming().uploadedAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(docId)
+          && isValidDocumentFile(incoming(), userId, docId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().sha256 == existing().sha256
+          && incoming().uploadedAt == existing().uploadedAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['category', 'year', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['processingStatus', 'recordCount', 'errorMessage', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      match /records/{recordId} {
+        allow get: if isOwner(userId) && isValidId(recordId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(recordId)
+          && isValidPhoneRecord(incoming(), userId, recordId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/documents/$(incoming().documentId));
+        allow update: if isOwner(userId) && isValidId(recordId)
+          && isValidPhoneRecord(incoming(), userId, recordId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().documentId == existing().documentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'category', 'status', 'employeeName', 'department', 'location',
+              'modelNumber', 'vendor', 'warrantyStatus', 'warrantyExpiry',
+              'searchableText', 'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['isDuplicate', 'duplicateReason', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      match /uploadBatches/{batchId} {
+        allow get: if isOwner(userId) && isValidId(batchId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(batchId)
+          && isValidUploadBatch(incoming(), userId, batchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(batchId)
+          && isValidUploadBatch(incoming(), userId, batchId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'processedFiles', 'failedFiles', 'recordsExtracted', 'duplicatesFound', 'errorSummary', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+  }
+}

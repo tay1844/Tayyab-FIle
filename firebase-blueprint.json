@@ -1,0 +1,137 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated workspace owner profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "YearEntry": {
+      "title": "YearEntry",
+      "description": "Registered fiscal or archive year for IP Phone records.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "year": { "type": "integer" },
+        "label": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "year", "label", "createdAt", "updatedAt"]
+    },
+    "DocumentFile": {
+      "title": "DocumentFile",
+      "description": "Original uploaded Excel, Word, CSV, or PDF document metadata and extraction summary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "folderPath": { "type": "string", "maxLength": 512 },
+        "fileType": { "type": "string", "enum": ["xlsx", "xls", "csv", "docx", "doc", "pdf"], "maxLength": 16 },
+        "fileSize": { "type": "integer" },
+        "sha256": { "type": "string", "maxLength": 128 },
+        "year": { "type": "integer" },
+        "category": { "type": "string", "maxLength": 64 },
+        "processingStatus": { "type": "string", "enum": ["indexed", "partial", "error"], "maxLength": 24 },
+        "recordCount": { "type": "integer" },
+        "sheetNames": { "type": "array" },
+        "rawTextPreview": { "type": "string", "maxLength": 8000 },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "fileName", "folderPath", "fileType", "fileSize", "sha256", "year", "category", "processingStatus", "recordCount", "sheetNames", "rawTextPreview", "errorMessage", "batchId", "uploadedAt", "updatedAt"]
+    },
+    "PhoneRecord": {
+      "title": "PhoneRecord",
+      "description": "Extracted IP Phone record linked directly to its source document, folder, sheet, and row/page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentName": { "type": "string", "maxLength": 255 },
+        "folderPath": { "type": "string", "maxLength": 512 },
+        "fileType": { "type": "string", "maxLength": 16 },
+        "year": { "type": "integer" },
+        "category": { "type": "string", "maxLength": 64 },
+        "sheetName": { "type": "string", "maxLength": 128 },
+        "rowNumber": { "type": "integer" },
+        "pageNumber": { "type": "integer" },
+        "employeeName": { "type": "string", "maxLength": 160 },
+        "serialNumber": { "type": "string", "maxLength": 128 },
+        "ipAddress": { "type": "string", "maxLength": 64 },
+        "macAddress": { "type": "string", "maxLength": 64 },
+        "phoneNumber": { "type": "string", "maxLength": 64 },
+        "assetNumber": { "type": "string", "maxLength": 128 },
+        "department": { "type": "string", "maxLength": 128 },
+        "location": { "type": "string", "maxLength": 160 },
+        "modelNumber": { "type": "string", "maxLength": 128 },
+        "vendor": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Active", "Faulty", "Under Repair", "Warranty Expired", "Replaced", "DOA", "Unspecified"], "maxLength": 32 },
+        "warrantyStatus": { "type": "string", "maxLength": 64 },
+        "warrantyExpiry": { "type": "string", "maxLength": 64 },
+        "recordDate": { "type": "string", "maxLength": 64 },
+        "isDuplicate": { "type": "boolean" },
+        "duplicateReason": { "type": "string", "maxLength": 256 },
+        "rawExcerpt": { "type": "string", "maxLength": 1500 },
+        "searchableText": { "type": "string", "maxLength": 2500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "documentId", "documentName", "folderPath", "fileType", "year", "category", "sheetName", "rowNumber", "pageNumber", "employeeName", "serialNumber", "ipAddress", "macAddress", "phoneNumber", "assetNumber", "department", "location", "modelNumber", "vendor", "status", "warrantyStatus", "warrantyExpiry", "recordDate", "isDuplicate", "duplicateReason", "rawExcerpt", "searchableText", "createdAt", "updatedAt"]
+    },
+    "UploadBatch": {
+      "title": "UploadBatch",
+      "description": "Bulk folder or multi-file upload processing log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchName": { "type": "string", "maxLength": 255 },
+        "year": { "type": "integer" },
+        "totalFiles": { "type": "integer" },
+        "processedFiles": { "type": "integer" },
+        "failedFiles": { "type": "integer" },
+        "recordsExtracted": { "type": "integer" },
+        "duplicatesFound": { "type": "integer" },
+        "errorSummary": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "batchName", "year", "totalFiles", "processedFiles", "failedFiles", "recordsExtracted", "duplicatesFound", "errorSummary", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user workspace root."
+    },
+    "/users/{userId}/years/{yearId}": {
+      "schema": { "$ref": "#/entities/YearEntry" },
+      "description": "Registered years for unlimited year-wise management."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentFile" },
+      "description": "Metadata and extracted preview text for uploaded original documents."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/PhoneRecord" },
+      "description": "Structured IP Phone records linked to original documents, sheets, and rows."
+    },
+    "/users/{userId}/uploadBatches/{batchId}": {
+      "schema": { "$ref": "#/entities/UploadBatch" },
+      "description": "Bulk upload processing history and error logs."
+    }
+  }
+}
