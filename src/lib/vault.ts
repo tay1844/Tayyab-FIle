@@ -33,16 +33,25 @@ export async function saveOriginalFile(
   file: File,
   folderPath: string,
 ): Promise<void> {
+  return saveOriginalBlob(documentId, file.name, folderPath, file);
+}
+
+export async function saveOriginalBlob(
+  documentId: string,
+  fileName: string,
+  folderPath: string,
+  blob: Blob,
+): Promise<void> {
   const db = await openVaultDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
     const record: VaultRecord = {
       documentId,
-      fileName: file.name,
+      fileName,
       folderPath,
-      mimeType: file.type || 'application/octet-stream',
-      blob: file,
+      mimeType: blob.type || 'application/octet-stream',
+      blob,
       savedAt: Date.now(),
     };
     store.put(record);
@@ -58,6 +67,17 @@ export async function getOriginalFile(documentId: string): Promise<VaultRecord |
     const store = tx.objectStore(STORE_NAME);
     const req = store.get(documentId);
     req.onsuccess = () => resolve((req.result as VaultRecord) || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function getAllVaultRecords(): Promise<VaultRecord[]> {
+  const db = await openVaultDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.getAll();
+    req.onsuccess = () => resolve((req.result as VaultRecord[]) || []);
     req.onerror = () => reject(req.error);
   });
 }
@@ -95,16 +115,8 @@ export async function downloadOriginalFile(
 
 export async function exportVaultAsZip(documents: DocumentFile[]): Promise<Blob> {
   const zip = new JSZip();
-  const db = await openVaultDB();
   const docMap = new Map(documents.map((d) => [d.id, d]));
-
-  const allRecords: VaultRecord[] = await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const store = tx.objectStore(STORE_NAME);
-    const req = store.getAll();
-    req.onsuccess = () => resolve((req.result as VaultRecord[]) || []);
-    req.onerror = () => reject(req.error);
-  });
+  const allRecords = await getAllVaultRecords();
 
   for (const rec of allRecords) {
     const meta = docMap.get(rec.documentId);
@@ -116,35 +128,4 @@ export async function exportVaultAsZip(documents: DocumentFile[]): Promise<Blob>
   }
 
   return zip.generateAsync({ type: 'blob' });
-}
-
-export async function restoreVaultFromZip(
-  zipFile: File,
-  documents: DocumentFile[],
-): Promise<{ restored: number }> {
-  const zip = await JSZip.loadAsync(zipFile);
-  let restored = 0;
-
-  for (const [entryPath, zipEntry] of Object.entries(zip.files)) {
-    if (zipEntry.dir) continue;
-    const parts = entryPath.split('/');
-    const fileName = parts[parts.length - 1];
-    const folder = parts.slice(0, -1).join('/');
-
-    const matchedDoc =
-      documents.find(
-        (d) =>
-          d.fileName === fileName &&
-          (d.folderPath === folder || d.folderPath === entryPath || !folder),
-      ) || documents.find((d) => d.fileName === fileName);
-
-    if (matchedDoc) {
-      const blob = await zipEntry.async('blob');
-      const fileObj = new File([blob], matchedDoc.fileName, { type: blob.type });
-      await saveOriginalFile(matchedDoc.id, fileObj, matchedDoc.folderPath);
-      restored += 1;
-    }
-  }
-
-  return { restored };
 }

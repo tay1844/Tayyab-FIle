@@ -1,30 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   BarChart3,
   CalendarRange,
   FileText,
   FolderUp,
+  HardDrive,
   Layers,
-  LogOut,
+  Lock,
   Menu,
   Search,
   Settings,
   X,
 } from 'lucide-react';
-import { auth } from './lib/firebase';
 import {
   acknowledgeDuplicateRecord,
-  ensureUserProfile,
   fetchWorkspaceData,
+  getSavedSelectedYear,
+  hasWorkspacePasscode,
   registerYear,
   removeCustomYear,
   saveParsedDocumentAndRecords,
+  saveSelectedYearPreference,
   saveUploadBatch,
   updateDocumentCategory,
   updateRecordFields,
   updateUploadBatchProgress,
-} from './lib/firestoreService';
+  verifyWorkspacePasscode,
+} from './lib/localStore';
 import {
   createSafeId,
   parseAndExtractFile,
@@ -41,7 +43,6 @@ import type {
   YearEntry,
 } from './types/dms';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { SignInScreen } from './components/SignInScreen';
 import { DashboardView } from './components/DashboardView';
 import { SmartSearchView } from './components/SmartSearchView';
 import { DocumentsView } from './components/DocumentsView';
@@ -63,12 +64,14 @@ const NAV_ITEMS: { id: AppView; label: string; icon: React.ComponentType<{ class
 ];
 
 function WorkspaceApp() {
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [locked, setLocked] = useState<boolean>(() => hasWorkspacePasscode());
+  const [passcodeEnabled, setPasscodeEnabled] = useState<boolean>(() => hasWorkspacePasscode());
+  const [unlockInput, setUnlockInput] = useState('');
+  const [unlockError, setUnlockError] = useState('');
 
   const [activeView, setActiveView] = useState<AppView>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [loadingData, setLoadingData] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
 
   const [years, setYears] = useState<YearEntry[]>([]);
   const [documents, setDocuments] = useState<DocumentFile[]>([]);
@@ -76,7 +79,7 @@ function WorkspaceApp() {
   const [batches, setBatches] = useState<UploadBatch[]>([]);
   const [vaultIds, setVaultIds] = useState<Set<string>>(new Set());
 
-  const [selectedYear, setSelectedYear] = useState<number | 'all'>('all');
+  const [selectedYear, setSelectedYear] = useState<number | 'all'>(() => getSavedSelectedYear());
   const [searchQueryInit, setSearchQueryInit] = useState('');
   const [searchCategoryInit, setSearchCategoryInit] = useState('all');
   const [selectedCategoryTab, setSelectedCategoryTab] = useState('all');
@@ -92,25 +95,11 @@ function WorkspaceApp() {
   } | null>(null);
   const [selectedRecord, setSelectedRecord] = useState<PhoneRecord | null>(null);
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      setAuthReady(true);
-    });
-    return unsub;
-  }, []);
-
-  const refreshVault = useCallback(async () => {
-    const ids = await listVaultDocumentIds();
-    setVaultIds(ids);
-  }, []);
-
-  const loadWorkspace = useCallback(async (currentUser: User) => {
+  const loadWorkspace = useCallback(async () => {
     setLoadingData(true);
     try {
-      await ensureUserProfile(currentUser);
       const [data, ids] = await Promise.all([
-        fetchWorkspaceData(currentUser.uid),
+        fetchWorkspaceData(),
         listVaultDocumentIds(),
       ]);
       setYears(data.years);
@@ -124,9 +113,13 @@ function WorkspaceApp() {
   }, []);
 
   useEffect(() => {
-    if (!authReady || !user) return;
-    loadWorkspace(user);
-  }, [authReady, user, loadWorkspace]);
+    loadWorkspace();
+  }, [loadWorkspace]);
+
+  const handleSelectYear = (yr: number | 'all') => {
+    setSelectedYear(yr);
+    saveSelectedYearPreference(yr);
+  };
 
   const availableYears = useMemo(() => {
     const set = new Set<number>(years.map((y) => y.year));
@@ -137,6 +130,18 @@ function WorkspaceApp() {
 
   const docMap = useMemo(() => new Map(documents.map((d) => [d.id, d])), [documents]);
 
+  const handleUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const valid = await verifyWorkspacePasscode(unlockInput.trim());
+    if (valid) {
+      setLocked(false);
+      setUnlockInput('');
+      setUnlockError('');
+    } else {
+      setUnlockError('Incorrect passcode. Please try again.');
+    }
+  };
+
   const handleStartUpload = async (
     files: { file: File; folderPath: string }[],
     options: {
@@ -146,7 +151,7 @@ function WorkspaceApp() {
       batchName: string;
     },
   ) => {
-    if (!user || files.length === 0) return;
+    if (files.length === 0) return;
     setIsUploading(true);
 
     const batchId = createSafeId('batch');
@@ -162,9 +167,9 @@ function WorkspaceApp() {
     }));
     setProgressItems(initialProgress);
 
-    await saveUploadBatch(user.uid, {
+    await saveUploadBatch({
       id: batchId,
-      ownerId: user.uid,
+      ownerId: 'local',
       batchName: options.batchName.slice(0, 255),
       year: initialYear,
       totalFiles: files.length,
@@ -210,7 +215,7 @@ function WorkspaceApp() {
         const parsed = await parseAndExtractFile({
           file: item.file,
           folderPath: item.folderPath,
-          ownerId: user.uid,
+          ownerId: 'local',
           batchId,
           defaultYear: options.fallbackYear,
           manualYearOverride: options.mode === 'manual' ? options.manualYear : null,
@@ -226,11 +231,11 @@ function WorkspaceApp() {
         await saveOriginalFile(parsed.document.id, item.file, item.folderPath);
 
         if (!knownYears.has(parsed.detectedYear)) {
-          await registerYear(user.uid, parsed.detectedYear, `FY ${parsed.detectedYear}`);
+          await registerYear(parsed.detectedYear, `FY ${parsed.detectedYear}`);
           knownYears.add(parsed.detectedYear);
         }
 
-        await saveParsedDocumentAndRecords(user.uid, parsed.document, parsed.records);
+        await saveParsedDocumentAndRecords(parsed.document, parsed.records);
 
         processedFiles += 1;
         totalRecords += parsed.records.length;
@@ -267,7 +272,7 @@ function WorkspaceApp() {
       }
     }
 
-    await updateUploadBatchProgress(user.uid, batchId, {
+    await updateUploadBatchProgress(batchId, {
       processedFiles,
       failedFiles,
       recordsExtracted: totalRecords,
@@ -275,7 +280,7 @@ function WorkspaceApp() {
       errorSummary: errorNotes.join(' | ').slice(0, 2000),
     });
 
-    await loadWorkspace(user);
+    await loadWorkspace();
     setIsUploading(false);
   };
 
@@ -284,8 +289,7 @@ function WorkspaceApp() {
     category: string,
     year: number,
   ) => {
-    if (!user) return;
-    await updateDocumentCategory(user.uid, docItem.id, category, year);
+    await updateDocumentCategory(docItem.id, category, year);
     setDocuments((prev) =>
       prev.map((d) => (d.id === docItem.id ? { ...d, category, year } : d)),
     );
@@ -305,28 +309,21 @@ function WorkspaceApp() {
       warrantyExpiry: string;
     },
   ) => {
-    if (!user) return;
-    const updated = await updateRecordFields(user.uid, record, patch);
+    const updated = await updateRecordFields(record, patch);
     setRecords((prev) => prev.map((r) => (r.id === record.id ? updated : r)));
     setSelectedRecord(updated);
   };
 
   const handleAcknowledgeDuplicate = async (record: PhoneRecord) => {
-    if (!user) return;
-    await acknowledgeDuplicateRecord(user.uid, record.id, false, '');
-    setRecords((prev) =>
-      prev.map((r) =>
-        r.id === record.id ? { ...r, isDuplicate: false, duplicateReason: '' } : r,
-      ),
-    );
+    const updated = await acknowledgeDuplicateRecord(record);
+    setRecords((prev) => prev.map((r) => (r.id === record.id ? updated : r)));
     if (selectedRecord?.id === record.id) {
-      setSelectedRecord({ ...selectedRecord, isDuplicate: false, duplicateReason: '' });
+      setSelectedRecord(updated);
     }
   };
 
   const handleAddYear = async (year: number, label: string) => {
-    if (!user) return;
-    const entry = await registerYear(user.uid, year, label);
+    const entry = await registerYear(year, label);
     setYears((prev) => {
       const filtered = prev.filter((y) => y.year !== year);
       return [entry, ...filtered].sort((a, b) => b.year - a.year);
@@ -334,21 +331,48 @@ function WorkspaceApp() {
   };
 
   const handleRemoveYear = async (yearId: string) => {
-    if (!user) return;
-    await removeCustomYear(user.uid, yearId);
+    await removeCustomYear(yearId);
     setYears((prev) => prev.filter((y) => y.id !== yearId));
   };
 
-  if (!authReady) {
+  if (locked) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
-        Initializing workspace...
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <form
+          onSubmit={handleUnlock}
+          className="max-w-sm w-full bg-white border border-slate-200 rounded-xl p-8 space-y-5"
+        >
+          <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700">
+            <Lock className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-lg font-bold text-slate-900">
+              IP Phone DMS Locked
+            </h1>
+            <p className="text-xs text-slate-600">
+              Enter your local workspace passcode to access your stored documents and IP Phone records.
+            </p>
+          </div>
+          <input
+            type="password"
+            value={unlockInput}
+            onChange={(e) => setUnlockInput(e.target.value)}
+            placeholder="Enter passcode..."
+            autoFocus
+            className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-600"
+          />
+          {unlockError && (
+            <p className="text-xs text-red-700">{unlockError}</p>
+          )}
+          <button
+            type="submit"
+            className="w-full py-2.5 px-4 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer"
+          >
+            Unlock Workspace
+          </button>
+        </form>
       </div>
     );
-  }
-
-  if (!user) {
-    return <SignInScreen />;
   }
 
   const currentNavLabel = NAV_ITEMS.find((n) => n.id === activeView)?.label || 'Dashboard';
@@ -386,20 +410,25 @@ function WorkspaceApp() {
         </nav>
 
         <div className="p-4 border-t border-slate-200 space-y-3">
-          <div className="px-2">
-            <p className="text-xs font-medium text-slate-900 truncate">
-              {user.displayName || 'Workspace User'}
-            </p>
-            <p className="text-xs text-slate-500 truncate">{user.email}</p>
+          <div className="px-2 flex items-center gap-2 text-xs text-slate-600">
+            <HardDrive className="w-4 h-4 text-slate-500 shrink-0" />
+            <div className="min-w-0">
+              <p className="font-medium text-slate-900 truncate">Local Browser Vault</p>
+              <p className="text-slate-500 truncate tabular-nums">
+                {documents.length} files · {records.length} records
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => signOut(auth)}
-            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            Sign Out
-          </button>
+          {passcodeEnabled && (
+            <button
+              type="button"
+              onClick={() => setLocked(true)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            >
+              <Lock className="w-4 h-4" />
+              Lock Workspace
+            </button>
+          )}
         </div>
       </aside>
 
@@ -448,16 +477,21 @@ function WorkspaceApp() {
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-200">
-              <button
-                type="button"
-                onClick={() => signOut(auth)}
-                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:text-red-700 rounded-lg cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-                Sign Out
-              </button>
-            </div>
+            {passcodeEnabled && (
+              <div className="p-4 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setLocked(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-lg cursor-pointer"
+                >
+                  <Lock className="w-4 h-4" />
+                  Lock Workspace
+                </button>
+              </div>
+            )}
           </aside>
         </div>
       )}
@@ -506,7 +540,7 @@ function WorkspaceApp() {
         <main className="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {loadingData && documents.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-              Loading your IP Phone document index...
+              Loading your local IP Phone document index...
             </div>
           ) : (
             <>
@@ -516,7 +550,7 @@ function WorkspaceApp() {
                   records={records}
                   availableYears={availableYears}
                   selectedYear={selectedYear}
-                  onSelectYear={setSelectedYear}
+                  onSelectYear={handleSelectYear}
                   onNavigate={setActiveView}
                   onQuickSearch={(q) => {
                     setSearchQueryInit(q);
@@ -598,7 +632,7 @@ function WorkspaceApp() {
                   onAddYear={handleAddYear}
                   onRemoveYear={handleRemoveYear}
                   onSelectYearDashboard={(yr) => {
-                    setSelectedYear(yr);
+                    handleSelectYear(yr);
                     setActiveView('dashboard');
                   }}
                 />
@@ -607,9 +641,10 @@ function WorkspaceApp() {
               {activeView === 'settings' && (
                 <SettingsView
                   documents={documents}
+                  recordsCount={records.length}
                   vaultCount={vaultIds.size}
-                  userEmail={user.email || ''}
-                  onVaultUpdated={refreshVault}
+                  onWorkspaceRestored={loadWorkspace}
+                  onPasscodeChanged={() => setPasscodeEnabled(hasWorkspacePasscode())}
                 />
               )}
             </>

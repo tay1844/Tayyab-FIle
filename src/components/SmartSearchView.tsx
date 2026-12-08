@@ -15,7 +15,7 @@ import {
   type PhoneRecord,
 } from '../types/dms';
 import { downloadOriginalFile } from '../lib/vault';
-import { exportRecordsToExcel } from '../lib/firestoreService';
+import { exportRecordsToExcel } from '../lib/localStore';
 
 interface SmartSearchViewProps {
   records: PhoneRecord[];

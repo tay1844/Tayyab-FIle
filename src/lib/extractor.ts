@@ -1,7 +1,6 @@
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { pdfjsLib } from './pdfjs';
 import type {
   CategoryName,
   DocumentFile,
@@ -9,8 +8,6 @@ import type {
   RecordStatus,
   SupportedFileType,
 } from '../types/dms';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export interface ParsedFileOutput {
   document: Omit<DocumentFile, 'uploadedAt' | 'updatedAt'>;

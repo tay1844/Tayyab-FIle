@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
-import * as pdfjsLib from 'pdfjs-dist';
+import { pdfjsLib } from '../lib/pdfjs';
 import {
   ChevronLeft,
   ChevronRight,
@@ -236,10 +236,10 @@ export function DocumentPreviewModal({
             <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Original Binary Stored on Uploading Device
+                  Original File Not Found in Local Vault
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  All extracted records and searchable text are synced in your cloud database, while the full original binary file is stored in the uploading browser&apos;s local document vault. You can restore the vault backup ZIP from Settings if switching devices.
+                  The extracted records are indexed in your browser database, while the original binary file is missing from this browser&apos;s local storage. You can restore your full workspace backup ZIP from Vault &amp; Hosting to recover original files.
                 </p>
               </div>
               <div className="border-t border-slate-200 pt-4">
